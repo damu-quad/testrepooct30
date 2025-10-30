@@ -1,0 +1,62 @@
+## main.tf
+
+## --- 1. Compute Engine Instance (The Server) ---
+resource "google_compute_instance" "vm_server" {
+  # Change these variables to your desired values
+  name         = "gcp-server-01"
+  machine_type = "e2-medium"
+  zone         = "us-central1-a" # Change to your preferred zone
+  project      = "YOUR_PROJECT_ID"
+
+  boot_disk {
+    initialize_params {
+      image = "debian-cloud/debian-11" # Example OS image
+    }
+  }
+
+  network_interface {
+    network = "default" # Use your existing VPC network name
+    
+    # Configure an external IP for access
+    access_config {
+      # Ephemeral external IP
+    }
+  }
+
+  metadata_startup_script = <<-EOF
+    #!/bin/bash
+    echo "Server setup complete!" > /tmp/startup_log.txt
+  EOF
+
+  tags = ["http-server", "web-server"]
+}
+
+## --- 2. Cloud Storage Bucket (The Storage) ---
+resource "google_storage_bucket" "data_bucket" {
+  # Bucket names must be globally unique
+  name          = "my-unique-data-bucket-gcp-tf-12345" 
+  location      = "US-CENTRAL1" # Change to your preferred location
+  project       = "YOUR_PROJECT_ID"
+  force_destroy = true # BE CAREFUL: Allows deletion even if not empty
+  
+  uniform_bucket_level_access = true
+  
+  versioning {
+    enabled = true
+  }
+}
+
+## --- 3. IAM Service Account (The "damu" User) ---
+resource "google_service_account" "damu_sa" {
+  # This creates the Service Account, which acts as an IAM "user" for services
+  account_id   = "damu" # The name requested
+  display_name = "Service Account for Damu Operations"
+  project      = "YOUR_PROJECT_ID"
+}
+
+## Optional: Grant the 'damu' Service Account Storage Object Viewer Role
+resource "google_project_iam_member" "damu_storage_viewer" {
+  project = "YOUR_PROJECT_ID"
+  role    = "roles/storage.objectViewer"
+  member  = "serviceAccount:${google_service_account.damu_sa.email}"
+}
